@@ -45,7 +45,7 @@ input,textarea,select{font-family:inherit}
 .brand svg{width:26px;height:26px;flex:none}
 .brand small{font-family:var(--font-body);font-size:11px;color:var(--muted-2);letter-spacing:2px;font-weight:500;display:block;margin-top:-6px}
 .top-actions{display:flex;gap:8px;align-items:center}
-.ghost{background:transparent;border:1px solid var(--line);color:var(--cream);border-radius:999px;padding:8px 15px;font-size:13.5px;transition:.18s}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--cream);border-radius:999px;padding:8px 15px;font-size:13.5px;transition:.18s;white-space:nowrap}
 .ghost:hover{border-color:var(--gold-dim);color:var(--gold-2)}
 .ghost.on{border-color:var(--gold);color:var(--gold-2);background:rgba(201,168,94,.08)}
 
@@ -186,6 +186,22 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 }
 .toast.on{opacity:1;transform:translate(50%,0)}
 .credit{text-align:center;color:var(--muted-2);font-size:11.5px;padding:26px 0 34px}
+@media(max-width:520px){
+  .hero{padding:44px 0 26px}
+  .hero p{font-size:15.5px}
+  .chat-top .wrap{gap:7px;height:66px}
+  .icon-btn{width:34px;height:34px}
+  .chat-top .mono{width:38px;height:38px}
+  .chat-name b{font-size:17px}
+  .chat-name span{display:none}
+  .bubble{max-width:86%}
+  .topbar .wrap{height:58px;gap:8px}
+  .brand{font-size:19px;line-height:1.2}
+  .brand small{display:none}
+  .brand svg{width:22px;height:22px}
+  .ghost{padding:6px 11px;font-size:12px}
+  #navMine{display:none}
+}
 .credit a{color:var(--muted)}
 </style>
 </head>
@@ -326,7 +342,7 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 
 <!-- ===== drawer ===== -->
 <div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer">
+<aside class="drawer" id="drawer" aria-hidden="true">
   <h3 id="dName">—</h3>
   <div class="sub" id="dSub"></div>
   <dl>
@@ -353,7 +369,7 @@ const LS_KEY = "askchar.v1";
 
 const TRAIT_CHIPS = ["حاد","هادي","ساخر","حنين","متكبر","متردد","عنيد","طيب","غامض","طموح","جبان","متهور","ذكي","مغرور","كتوم"];
 
-let state = { chars: [], activeId: null };
+let state = { chars: [], activeId: null, usage: { day: "", count: 0 } };
 let notesOn = false, soundOn = true;
 let busy = false;
 
@@ -361,11 +377,13 @@ let busy = false;
 function load(){
   try{
     const raw = localStorage.getItem(LS_KEY);
-    if(raw){ const d = JSON.parse(raw); state.chars = Array.isArray(d.chars)? d.chars : []; }
+    if(raw){ const d = JSON.parse(raw); state.chars = Array.isArray(d.chars)? d.chars : [];
+      if(d.usage && typeof d.usage.count === "number") state.usage = d.usage; }
   }catch(e){ state.chars = []; }
+  if(state.usage.day !== todayKey()) state.usage = { day: todayKey(), count: 0 };
 }
 function save(){
-  try{ localStorage.setItem(LS_KEY, JSON.stringify({chars:state.chars})); }catch(e){}
+  try{ localStorage.setItem(LS_KEY, JSON.stringify({chars:state.chars, usage:state.usage})); }catch(e){}
 }
 function uid(){ return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
 function active(){ return state.chars.find(c=>c.id===state.activeId) || null; }
@@ -435,7 +453,7 @@ function createChar(){
     goal: $("#fGoal").value.trim(),
     voice: $("#fVoice").value,
     tone: $("#fTone").value,
-    msgs: [], used: 0, usedDay: todayKey(), created: Date.now()
+    msgs: [], created: Date.now()
   };
   state.chars.unshift(c); save();
   resetForm(); renderCards();
@@ -449,7 +467,6 @@ function todayKey(){ const d = new Date(); return d.getFullYear()+"-"+(d.getMont
 function openChat(id){
   state.activeId = id;
   const c = active(); if(!c) return;
-  if(c.usedDay !== todayKey()){ c.usedDay = todayKey(); c.used = 0; save(); }
   $("#chatName").textContent = c.name;
   $("#chatMono").textContent = initial(c.name);
   $("#chatSub").textContent = (c.traits||"").slice(0,70) || "شخصية من غير وصف";
@@ -465,7 +482,7 @@ function renderMsgs(){
   const box = $("#messages");
   if(!c.msgs.length){
     box.innerHTML = `<div class="chat-empty"><b>${esc(c.name)} مستنية</b>
-      <p>اسألها أي حاجة. جرّب: «إنتي مين؟» أو «إيه أكتر حاجة بتخافي منها؟» أو «إيه رأيك في اللي عملته؟»</p></div>`;
+      <p>اسأل الشخصية أي حاجة. جرّب: «مين إنت؟» أو «إيه أكتر حاجة بتخاف منها؟» أو «إيه رأيك في اللي عملته؟»</p></div>`;
   }else{
     box.innerHTML = c.msgs.map((m,i)=>m.role === "user" ? `
       <div class="msg me"><div class="bubble">${esc(m.text)}</div></div>` : `
@@ -474,7 +491,7 @@ function renderMsgs(){
         <div>
           <div class="bubble">${esc(m.text)}</div>
           <div class="msg-tools">
-            <button class="speak" data-speak="${i}">◂ اسمع بصوتها</button>
+            <button class="speak" data-speak="${i}">◂ اسمع ${c.voice === "male" ? "بصوته" : "بصوتها"}</button>
           </div>
           ${(notesOn && m.note) ? `<div class="note"><b>ملاحظة للكاتب:</b> ${esc(m.note)}</div>` : ""}
         </div>
@@ -487,7 +504,8 @@ function renderMsgs(){
 
 function updateFoot(){
   const c = active(); if(!c) return;
-  const left = Math.max(0, DAILY_CAP - (c.usedDay === todayKey() ? c.used : 0));
+  if(state.usage.day !== todayKey()) state.usage = { day: todayKey(), count: 0 };
+  const left = Math.max(0, DAILY_CAP - state.usage.count);
   $("#chatFoot").textContent = left > 0
     ? `فاضل ${left} رسالة النهاردة`
     : "خلصت رسايل النهاردة — ترجع بكرة، أو تفتح شخصية تانية";
@@ -508,12 +526,12 @@ async function send(){
   const c = active(); if(!c || busy) return;
   const input = $("#input");
   const text = input.value.trim(); if(!text) return;
-  if(c.usedDay !== todayKey()){ c.usedDay = todayKey(); c.used = 0; }
-  if(c.used >= DAILY_CAP){ updateFoot(); return; }
+  if(state.usage.day !== todayKey()) state.usage = { day: todayKey(), count: 0 };
+  if(state.usage.count >= DAILY_CAP){ updateFoot(); return; }
 
   input.value = ""; input.style.height = "auto";
   c.msgs.push({role:"user", text});
-  c.used++; save();
+  state.usage.count++; save();
   renderMsgs();
   busy = true; $("#sendBtn").disabled = true; addTyping();
 
@@ -600,9 +618,9 @@ function openDrawer(){
   $("#dGoal").textContent = c.goal || "—";
   $("#dFearWrap").style.display = c.fear ? "" : "none";
   $("#dGoalWrap").style.display = c.goal ? "" : "none";
-  $("#scrim").classList.add("on"); $("#drawer").classList.add("on");
+  $("#scrim").classList.add("on"); $("#drawer").classList.add("on"); $("#drawer").setAttribute("aria-hidden","false");
 }
-function closeDrawer(){ $("#scrim").classList.remove("on"); $("#drawer").classList.remove("on"); }
+function closeDrawer(){ $("#scrim").classList.remove("on"); $("#drawer").classList.remove("on"); $("#drawer").setAttribute("aria-hidden","true"); }
 
 function exportChat(){
   const c = active(); if(!c) return;
